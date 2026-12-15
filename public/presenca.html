@@ -110,6 +110,12 @@ const quem=(k)=>{const n=((CTX&&CTX.nomes)||{})[k];return n?h('span',{},h('b',{}
 const rot=(k)=>{const n=((CTX&&CTX.nomes)||{})[k];return n?n+' (@'+k+')':k};
 const chaveRasc=()=>`liga_rasc_${TURMA}_${CHAVE}_${N}`;
 function hora(iso){try{return new Date(iso).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}catch{return ''}}
+// a aula escolhida tem de ser do nível da turma; senão (ou se estiver vazia) usa a aula de hoje da turma, ou a próxima
+function ajustarAula(){const t=(CTX&&CTX.turmas||{})[TURMA]||{};const doNivel=(CTX.aulas||[]).filter(a=>!t.nivel||a.chave.startsWith(t.nivel+'/'));
+  if(doNivel.some(a=>a.chave===CHAVE))return;
+  const l=Object.entries(t.cronograma||{}).filter(([k,v])=>v&&v.data).sort((a,b)=>a[1].data.localeCompare(b[1].data));
+  const e=l.length&&(l.find(([k,v])=>v.data>=CTX.hoje)||l[l.length-1]);const c=e&&doNivel.find(a=>a.chave===e[0]);
+  CHAVE=c?c.chave:(doNivel.length===1?doNivel[0].chave:'');ls.set('liga_aula',CHAVE);N=1}
 async function carregarSessao(){
   SESSAO=null;if(!CHAVE)return;
   let r;if(PRE&&PRE.t===TURMA&&PRE.c===CHAVE){const x=PRE;PRE=null;try{r=await x.p}catch{r=null}}
@@ -121,7 +127,7 @@ function escolherChamada(n,redesenhar=true){N=n;let rasc=null;try{rasc=JSON.pars
 function rascunho(){const e={...ESTADO};delete e.__rasc;ls.set(chaveRasc(),JSON.stringify(e));ESTADO.__rasc=true}
 function seletores(){
   const ids=Object.keys(CTX.turmas||{});if(ids.length&&!ids.includes(TURMA)){TURMA=ids.find(t=>CTX.turmas[t].status==='andamento')||ids[0];ls.set('liga_turma',TURMA)}
-  const turma=h('select',{},...ids.map(t=>h('option',{value:t},CTX.turmas[t].nome)));turma.value=TURMA;turma.addEventListener('change',async()=>{TURMA=turma.value;ls.set('liga_turma',TURMA);await carregarSessao();desenhar()});
+  const turma=h('select',{},...ids.map(t=>h('option',{value:t},CTX.turmas[t].nome)));turma.value=TURMA;turma.addEventListener('change',async()=>{TURMA=turma.value;ls.set('liga_turma',TURMA);ajustarAula();await carregarSessao();desenhar()});
   const sel=h('select',{},h('option',{value:''},'Escolha a aula…'));const niveis={};const nvT=(CTX.turmas[TURMA]||{}).nivel;for(const a of CTX.aulas.filter(a=>!nvT||a.chave.startsWith(nvT+'/')))(niveis[a.nivel]=niveis[a.nivel]||[]).push(a);
   for(const nv of Object.keys(niveis).sort()){const g=h('optgroup',{label:nv});for(const a of niveis[nv])g.append(h('option',{value:a.chave},a.titulo));sel.append(g)}
   sel.value=CHAVE;sel.addEventListener('change',async()=>{CHAVE=sel.value;ls.set('liga_aula',CHAVE);N=1;await carregarSessao();desenhar()});
@@ -889,9 +895,10 @@ function desenhar(){const c=$('corpo');c.textContent='';cabecalho();c.append(sel
   if(r.status===401){$('corpo').innerHTML='<p>Entre com o GitHub para fazer a chamada.</p><a class="btn" href="/api/login?next=/presenca">Entrar com GitHub</a>';return}
   if(r.status===403){$('corpo').innerHTML='<p>Você não tem permissão para fazer chamadas. Peça a um owner a permissão <b>Presença</b> (equipe) ou a liberação da sua aula (monitor).</p>';return}
   CTX=await r.json();CTX.roster=ord(CTX.roster);if(!CTX.aulas.some(a=>a.chave===CHAVE))CHAVE=CTX.aulas.length===1?CTX.aulas[0].chave:'';DATA=CTX.hoje;{const ids=Object.keys(CTX.turmas||{});if(ids.length&&!ids.includes(TURMA))TURMA=ids.find(t=>CTX.turmas[t].status==='andamento')||ids[0]}
+  ajustarAula();
   {const hs=location.hash.slice(1);if(['hoje','chamada','part','ativ','corr','acomp','rank','hist'].includes(hs))ABA=hs}
   // aba reaproveitada pelo Painel (Aulas e materiais): atualiza turma, aula e aba sem recarregar
-  addEventListener('storage',e=>{if(e.key==='liga_turma'||e.key==='liga_aula'){TURMA=ls.get('liga_turma',TURMA);CHAVE=ls.get('liga_aula',CHAVE);N=1;carregarSessao().then(desenhar)}});
+  addEventListener('storage',e=>{if(e.key==='liga_turma'||e.key==='liga_aula'){TURMA=ls.get('liga_turma',TURMA);CHAVE=ls.get('liga_aula',CHAVE);N=1;ajustarAula();carregarSessao().then(desenhar)}});
   addEventListener('hashchange',()=>{const hs=location.hash.slice(1);if(['hoje','chamada','part','ativ','corr','acomp','rank','hist'].includes(hs)){ABA=hs;desenhar()}});
   await carregarSessao();desenhar();if(CTX&&CTX.dono&&window.ligaCota)ligaCota($('cota-host'));checaCorr(true);setInterval(()=>{if(!document.hidden)checaCorr(false)},300000)})().catch(()=>{$('corpo').textContent='Não consegui carregar. Recarregue a página.'});
 </script><script src="/como.js"></script>
